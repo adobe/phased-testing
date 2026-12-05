@@ -23,7 +23,6 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.io.*;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -1245,7 +1244,8 @@ public final class PhasedTestManager {
 
     /**
      * This method is used in the context of merged reports. We use this to enrich the exception message when merging
-     * reports.
+     * reports. The reported throwable is replaced with a {@link PhasedStepFailure} retaining the original
+     * throwable as its cause and preserving its stack trace.
      * <p>
      * An {@link IllegalArgumentException} is thrown if the given in_failedTestResult is not failed.
      * <p>
@@ -1270,7 +1270,9 @@ public final class PhasedTestManager {
         sb.append(ExecutionMode.getCurrentModeAsString());
         sb.append("]");
 
-        PhasedTestManager.changeExceptionMessage(l_thrownException, sb.toString());
+        PhasedStepFailure failure = new PhasedStepFailure(sb.toString(), l_thrownException);
+        failure.setStackTrace(l_thrownException.getStackTrace());
+        in_failedTestResult.setThrowable(failure);
 
     }
 
@@ -1469,38 +1471,6 @@ public final class PhasedTestManager {
      */
     public static boolean isMergedReportsActivated() {
         return mergedReportsActivated == Boolean.TRUE;
-    }
-
-    /**
-     * This method changes the message within the given Exception
-     * <p>
-     * Author : gandomi
-     *
-     * @param in_exception  An exception that has been thrown.
-     * @param in_newMessage The new message that should replace the old one
-     */
-    public static void changeExceptionMessage(Throwable in_exception, String in_newMessage) {
-
-        try {
-            Class<?> l_changeClass = in_exception.getClass();
-
-            //parse tree to reach the thowable class
-            while (l_changeClass.getSuperclass() != Object.class) {
-                l_changeClass = l_changeClass.getSuperclass();
-            }
-
-            //Manipulate field detail message
-            Field exceptionMessage = l_changeClass.getDeclaredField("detailMessage");
-            exceptionMessage.setAccessible(true);
-            exceptionMessage.set(in_exception, in_newMessage);
-        } catch (IllegalArgumentException | IllegalAccessException | NoSuchFieldException
-                | SecurityException e) {
-
-            throw new PhasedTestConfigurationException(
-                    "We were unable to change the message in the thrown exception " + in_exception.getClass().getName(),
-                    e);
-        }
-
     }
 
     /**

@@ -30,6 +30,7 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.asserts.SoftAssert;
+import org.testng.internal.TestResult;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -2443,15 +2444,15 @@ public class PhasedTestManagerTests {
         final String l_originalMessage = "Original Message";
         AssertionError l_originalAssertionError = new AssertionError(l_originalMessage);
 
-        ITestResult l_itr1 = Mockito.mock(ITestResult.class);
+        TestResult l_itr1 = TestResult.newEmptyTestResult();
         ITestNGMethod l_itrMethod1 = Mockito.mock(ITestNGMethod.class);
-        Mockito.when(l_itr1.getStatus()).thenReturn(ITestResult.FAILURE);
+        l_itr1.setStatus(ITestResult.FAILURE);
         final String l_renamedMethod = "Q_myTest";
 
-        Mockito.when(l_itr1.getMethod()).thenReturn(l_itrMethod1);
+        l_itr1.setMethod(l_itrMethod1);
         Mockito.when(l_itrMethod1.getMethodName()).thenReturn(l_renamedMethod);
 
-        Mockito.when(l_itr1.getThrowable()).thenReturn(l_originalAssertionError);
+        l_itr1.setThrowable(l_originalAssertionError);
 
         PhasedTestManager.generateStepFailure(l_itr1);
         Throwable l_newThrowable = l_itr1.getThrowable();
@@ -2464,9 +2465,12 @@ public class PhasedTestManagerTests {
         assertThat("We should have the step name in the message", l_newThrowable.getMessage(),
                 Matchers.containsString(l_renamedMethod));
 
-        assertThat("The caused by should be the same exception as before", l_newThrowable.getCause(),
-
-                equalTo(l_originalAssertionError.getCause()));
+        Assert.assertTrue(l_newThrowable instanceof PhasedStepFailure);
+        Assert.assertSame(l_newThrowable.getCause(), l_originalAssertionError);
+        Assert.assertEquals(l_newThrowable.getStackTrace(), l_originalAssertionError.getStackTrace());
+        Assert.assertEquals(l_originalAssertionError.getMessage(), l_originalMessage);
+        Assert.assertNull(l_originalAssertionError.getCause());
+        Assert.assertEquals(l_itr1.getStatus(), ITestResult.FAILURE);
 
     }
 
@@ -2475,15 +2479,15 @@ public class PhasedTestManagerTests {
 
         NullPointerException l_nullptre = new NullPointerException();
 
-        ITestResult l_itr1 = Mockito.mock(ITestResult.class);
+        TestResult l_itr1 = TestResult.newEmptyTestResult();
         ITestNGMethod l_itrMethod1 = Mockito.mock(ITestNGMethod.class);
-        Mockito.when(l_itr1.getStatus()).thenReturn(ITestResult.FAILURE);
+        l_itr1.setStatus(ITestResult.FAILURE);
         final String l_renamedMethod = "Q_myTest";
 
-        Mockito.when(l_itr1.getMethod()).thenReturn(l_itrMethod1);
+        l_itr1.setMethod(l_itrMethod1);
         Mockito.when(l_itrMethod1.getMethodName()).thenReturn(l_renamedMethod);
 
-        Mockito.when(l_itr1.getThrowable()).thenReturn(l_nullptre);
+        l_itr1.setThrowable(l_nullptre);
 
         PhasedTestManager.generateStepFailure(l_itr1);
         Throwable l_newThrowable = l_itr1.getThrowable();
@@ -2495,9 +2499,45 @@ public class PhasedTestManagerTests {
         assertThat("We should have the step name in the message", l_newThrowable.getMessage(),
                 Matchers.containsString(l_renamedMethod));
 
-        assertThat("The caused by should be the same exception as before", l_newThrowable.getCause(),
-                equalTo(l_nullptre.getCause()));
+        Assert.assertTrue(l_newThrowable instanceof PhasedStepFailure);
+        Assert.assertSame(l_newThrowable.getCause(), l_nullptre);
+        Assert.assertEquals(l_newThrowable.getStackTrace(), l_nullptre.getStackTrace());
+        Assert.assertNull(l_nullptre.getMessage());
+        Assert.assertNull(l_nullptre.getCause());
 
+    }
+
+    @Test
+    public void testGenerateStepFailurePreservesCustomThrowable() {
+        Throwable cause = new IllegalStateException("Root cause");
+        Throwable original = new Throwable("Custom failure", cause) {};
+        Throwable suppressed = new IllegalArgumentException("Suppressed failure");
+        original.addSuppressed(suppressed);
+        StackTraceElement[] stackTrace = {
+                new StackTraceElement("CustomScenario", "step2", "CustomScenario.java", 42)
+        };
+        original.setStackTrace(stackTrace);
+
+        TestResult result = TestResult.newEmptyTestResult();
+        ITestNGMethod method = Mockito.mock(ITestNGMethod.class);
+        Mockito.when(method.getMethodName()).thenReturn("step2");
+        result.setMethod(method);
+        result.setStatus(ITestResult.FAILURE);
+        result.setThrowable(original);
+
+        PhasedTestManager.generateStepFailure(result);
+
+        Throwable failure = result.getThrowable();
+        Assert.assertTrue(failure instanceof PhasedStepFailure);
+        Assert.assertEquals(failure.getMessage(),
+                "Custom failure [Failed at step : step2 - " + ExecutionMode.getCurrentModeAsString() + "]");
+        Assert.assertSame(failure.getCause(), original);
+        Assert.assertSame(failure.getCause().getCause(), cause);
+        Assert.assertSame(failure.getCause().getSuppressed()[0], suppressed);
+        Assert.assertEquals(failure.getStackTrace(), stackTrace);
+        Assert.assertEquals(original.getStackTrace(), stackTrace);
+        Assert.assertEquals(original.getMessage(), "Custom failure");
+        Assert.assertEquals(result.getStatus(), ITestResult.FAILURE);
     }
 
     @Test
@@ -2834,40 +2874,6 @@ public class PhasedTestManagerTests {
 
         assertThat("By default we should not have merged reports",
                 !PhasedTestManager.isMergedReportsActivated());
-    }
-
-    @Test
-    public void testChangeException() {
-        final String l_originalMessage = "Message Before";
-        PhasedTestConfigurationException l_ptce = new PhasedTestConfigurationException(l_originalMessage);
-
-        assertThat("We should have the expected message", l_ptce.getMessage(), equalTo(l_originalMessage));
-
-        final String l_newMessage = "New Message";
-        PhasedTestManager.changeExceptionMessage(l_ptce, l_newMessage);
-
-        assertThat("The message must have changed", l_ptce.getMessage(),
-                Matchers.not(equalTo(l_originalMessage)));
-
-        assertThat("The message must have the correct value", l_ptce.getMessage(), equalTo(l_newMessage));
-
-        PhasedTestConfigurationException l_ptce2 = new PhasedTestConfigurationException();
-    }
-
-    @Test
-    public void testChangeExceptio_NullPointer() {
-        final String l_originalMessage = "Message Before";
-        NullPointerException l_nullptre = new NullPointerException();
-
-        assertThat("We should have the expected message", l_nullptre.getMessage(), Matchers.nullValue());
-
-        final String l_newMessage = "New Message";
-        PhasedTestManager.changeExceptionMessage(l_nullptre, l_newMessage);
-
-        assertThat("The message must have changed", l_nullptre.getMessage(),
-                Matchers.not(equalTo(l_originalMessage)));
-
-        assertThat("The message must have the correct value", l_nullptre.getMessage(), equalTo(l_newMessage));
     }
 
     @Test

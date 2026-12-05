@@ -589,12 +589,14 @@ The following use cases exist for a phase group.
 - If all steps succeed, we keep the first step as the end result.
 - If in the current phase we have a failure at step X, we only keep that step result. All following steps are discarded from the result.
 - If the phase group had failed in the previous phase, we keep the first step result which is "skipped". When failing due to a failure in the PRODUCER Phase, the skip message will contain the step and the phase in which the failure occurred.
-- Whenever an exception is encountered in a step, it is enriched with the step name and the phase in which it happened.
+- Whenever an exception is encountered in a step, the merged report uses a `PhasedStepFailure` with a message enriched with the step name and execution mode. Its cause is the original throwable, unchanged, and its stack trace preserves the original failure location.
 - The duration we report will be the full duration of the scenario which includes the steps on both phases.
 
 The default behavior is we just show the phase group name. This can, however be configured. We will describe this process in more detail in the chapter [on how we can configure the Merged Reports](#configuring-merged-reports).
 
 As of version 7.0.10 this report mode is the default report mode.
+
+**API migration:** `PhasedTestManager.changeExceptionMessage(Throwable, String)` has been removed because it relied on access to private JDK fields blocked by Java 16+. Use `generateStepFailure(ITestResult)` to enrich a failed result for merged reporting. The reported throwable is now a `PhasedStepFailure`; use `getCause()` to access the original exception type, message, cause chain, and suppressed exceptions.
 
 #### Configuring Merged Reports
 
