@@ -23,12 +23,14 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,8 +41,47 @@ import java.util.stream.Collectors;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.testng.Assert.assertThrows;
+import static org.testng.Assert.expectThrows;
 
 public class TestPhasedNonInterruptive {
+    @Test(dataProvider = "invalidEventConstructors")
+    public void eventManagerTestsInvalidConstructors(Class<?> eventClass,
+            Class<? extends Throwable> expectedCause) {
+        PhasedTestConfigurationException exception = expectThrows(PhasedTestConfigurationException.class,
+                () -> PhasedEventManager.startEvent(eventClass.getName(), "stepA"));
+        assertThat(exception.getCause(), instanceOf(expectedCause));
+        if (expectedCause == InvocationTargetException.class) {
+            assertThat(exception.getCause().getCause(), instanceOf(IllegalStateException.class));
+            assertThat(exception.getCause().getCause().getMessage(), equalTo("constructor failure"));
+        }
+        assertThat(PhasedEventManager.events.containsKey("stepA"), equalTo(false));
+    }
+
+    @DataProvider(name = "invalidEventConstructors")
+    public Object[][] invalidEventConstructors() {
+        return new Object[][] {
+                { EventWithoutDefaultConstructor.class, NoSuchMethodException.class },
+                { EventWithPrivateConstructor.class, IllegalAccessException.class },
+                { EventWithThrowingConstructor.class, InvocationTargetException.class }
+        };
+    }
+
+    public static class EventWithoutDefaultConstructor extends MyNonInterruptiveEvent2 {
+        public EventWithoutDefaultConstructor(String value) {
+        }
+    }
+
+    public static class EventWithPrivateConstructor extends MyNonInterruptiveEvent2 {
+        private EventWithPrivateConstructor() {
+        }
+    }
+
+    public static class EventWithThrowingConstructor extends MyNonInterruptiveEvent2 {
+        public EventWithThrowingConstructor() {
+            throw new IllegalStateException("constructor failure");
+        }
+    }
+
     @BeforeMethod
     @AfterMethod
     public void resetVariables() {
@@ -101,11 +142,12 @@ public class TestPhasedNonInterruptive {
 
     @Test(description = "A test to check that our non-interruptive event works as expected when instantiated as a string")
     public void testNonInterruptiveEventHelloWorld_asString()
-            throws ClassNotFoundException, InstantiationException, IllegalAccessException {
+            throws ClassNotFoundException, InstantiationException, IllegalAccessException,
+            NoSuchMethodException, InvocationTargetException {
 
         //Start event.
         NonInterruptiveEvent nie = (NonInterruptiveEvent) Class.forName(MyNonInterruptiveEvent.class.getTypeName())
-                .newInstance();
+                .getDeclaredConstructor().newInstance();
         Date start = new Date();
         assertThat("We should successfully start the event", nie.startEvent());
 

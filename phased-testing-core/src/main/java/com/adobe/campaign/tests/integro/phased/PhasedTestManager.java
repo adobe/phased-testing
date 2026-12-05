@@ -204,8 +204,9 @@ public final class PhasedTestManager {
                 throw new PhasedTestConfigurationException("The given class was not an instance of PhasedDataBroker");
             }
 
-            l_dataBroker = l_dataBrokerImplementation.newInstance();
-        } catch (ClassNotFoundException | InstantiationException | IllegalAccessException e) {
+            l_dataBroker = l_dataBrokerImplementation.getDeclaredConstructor().newInstance();
+        } catch (ClassNotFoundException | InstantiationException | IllegalAccessException
+                | NoSuchMethodException | InvocationTargetException e) {
             throw new PhasedTestConfigurationException(
                     "Error while fetching / instantiating the given PhasedDataBroker class " + in_classPath + ".", e);
         }
@@ -1427,9 +1428,10 @@ public final class PhasedTestManager {
         l_dataProviderMethod.setAccessible(true);
 
         try {
-            return (Object[][]) l_dataProviderMethod.invoke(l_dataProviderClass.newInstance(), new Object[0]);
+            return (Object[][]) l_dataProviderMethod.invoke(
+                    l_dataProviderClass.getDeclaredConstructor().newInstance(), new Object[0]);
         } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException
-                | InstantiationException e) {
+                | InstantiationException | NoSuchMethodException e) {
             log.error("{} Problem when fetching the user defined data providers.",
                     PhasedTestManager.PHASED_TEST_LOG_PREFIX);
             throw new PhasedTestConfigurationException("Unable to call thee data provider method", e);
