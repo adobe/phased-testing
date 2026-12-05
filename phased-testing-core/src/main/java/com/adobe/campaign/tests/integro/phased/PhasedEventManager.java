@@ -16,6 +16,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.testng.ITestResult;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -157,8 +158,8 @@ public class PhasedEventManager {
             if (!NonInterruptiveEvent.class.isAssignableFrom(eventClass)) {
                 throw new PhasedTestConfigurationException("The given event "+in_event+ " should be a sub-class of the abstract class "+NonInterruptiveEvent.class.getTypeName()+".");
             }
-            nie = (NonInterruptiveEvent) eventClass.newInstance();
-        } catch (IllegalAccessException | InstantiationException e) {
+            nie = (NonInterruptiveEvent) eventClass.getDeclaredConstructor().newInstance();
+        } catch (IllegalAccessException | InstantiationException | NoSuchMethodException | InvocationTargetException e) {
 
             throw new PhasedTestConfigurationException("We have had a problem instantiating the event "+in_event+".", e);
         } catch (ClassNotFoundException e) {

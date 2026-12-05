@@ -27,6 +27,7 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.asserts.SoftAssert;
 
@@ -34,14 +35,75 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.*;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.testng.Assert.assertThrows;
+import static org.testng.Assert.expectThrows;
 
 public class PhasedTestManagerTests {
+    @Test(dataProvider = "invalidProviderConstructors")
+    public void testFetchingDataProvidersWithInvalidConstructors(Class<?> providerClass,
+            Class<? extends Throwable> expectedCause) {
+        PhasedTestConfigurationException exception = expectThrows(PhasedTestConfigurationException.class,
+                () -> PhasedTestManager.fetchDataProviderValues(providerClass));
+        assertThat(exception.getCause(), instanceOf(expectedCause));
+        if (expectedCause == InvocationTargetException.class) {
+            assertThat(exception.getCause().getCause(), instanceOf(IllegalStateException.class));
+            assertThat(exception.getCause().getCause().getMessage(), equalTo("constructor failure"));
+        }
+    }
+
+    @DataProvider(name = "invalidProviderConstructors")
+    public Object[][] invalidProviderConstructors() {
+        return new Object[][] {
+                { ConstructorFailureFixtures.ProviderWithoutDefaultConstructor.class, NoSuchMethodException.class },
+                { ConstructorFailureFixtures.ProviderWithPrivateConstructor.class, IllegalAccessException.class },
+                { ConstructorFailureFixtures.ProviderWithThrowingConstructor.class, InvocationTargetException.class }
+        };
+    }
+
+    @Test(dataProvider = "invalidBrokerConstructors")
+    public void testDataBrokerWithInvalidConstructors(Class<?> brokerClass,
+            Class<? extends Throwable> expectedCause) {
+        PhasedTestConfigurationException exception = expectThrows(PhasedTestConfigurationException.class,
+                () -> PhasedTestManager.setDataBroker(brokerClass.getName()));
+        assertThat(exception.getCause(), instanceOf(expectedCause));
+        if (expectedCause == InvocationTargetException.class) {
+            assertThat(exception.getCause().getCause(), instanceOf(IllegalStateException.class));
+            assertThat(exception.getCause().getCause().getMessage(), equalTo("constructor failure"));
+        }
+        assertThat(PhasedTestManager.getDataBroker(), nullValue());
+    }
+
+    @DataProvider(name = "invalidBrokerConstructors")
+    public Object[][] invalidBrokerConstructors() {
+        return new Object[][] {
+                { BrokerWithoutDefaultConstructor.class, NoSuchMethodException.class },
+                { BrokerWithPrivateConstructor.class, IllegalAccessException.class },
+                { BrokerWithThrowingConstructor.class, InvocationTargetException.class }
+        };
+    }
+
+    public static class BrokerWithoutDefaultConstructor extends PhasedDataBrokerTestImplementation {
+        public BrokerWithoutDefaultConstructor(String value) {
+        }
+    }
+
+    public static class BrokerWithPrivateConstructor extends PhasedDataBrokerTestImplementation {
+        private BrokerWithPrivateConstructor() {
+        }
+    }
+
+    public static class BrokerWithThrowingConstructor extends PhasedDataBrokerTestImplementation {
+        public BrokerWithThrowingConstructor() {
+            throw new IllegalStateException("constructor failure");
+        }
+    }
+
     @BeforeClass
     public void cleanCache() {
         PhasedTestManager.clearCache();
