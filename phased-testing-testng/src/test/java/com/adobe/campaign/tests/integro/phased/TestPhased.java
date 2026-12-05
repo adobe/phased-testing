@@ -2593,8 +2593,13 @@ public class TestPhased {
         assertThat("The Report should test marked as the Failed",
                 context.getFailedTests().getAllResults().size(), is(equalTo(1)));
 
+        Throwable failure = context.getFailedTests().getAllResults().iterator().next().getThrowable();
+        Assert.assertTrue(failure instanceof PhasedStepFailure);
+        Assert.assertNotNull(failure.getCause());
+        Assert.assertEquals(failure.getStackTrace(), failure.getCause().getStackTrace());
+
         assertThat("We should have the correct message suffix",
-                context.getFailedTests().getAllResults().iterator().next().getThrowable().getMessage(),
+                failure.getMessage(),
                 Matchers.endsWith(ExecutionMode.getCurrentModeAsString() + "]"));
 
     }
